@@ -19,9 +19,16 @@ Script experimental em linguagem C desenvolvido para investigar o impacto da ord
 
 ## Compilação
 
-Para compilar o código-fonte com otimizações e avisos habilitados, execute:
+Para compilar o código-fonte com otimizações e avisos habilitados, execute no Linux:
 
 ```bash
-gcc -O2 -Wall -Wextra Script-gupo_6.c -o Script-gupo_6 -lm
+gcc -O2 -Wall -Wextra Script-gupo_6.c -o pipeline_multi -lm
+./pipeline_multi
 
-./Script-gupo_6
+```
+Para sistemas Windows dentro dos VS code, ultilize:
+
+```bash
+
+cl /O2 /W3 Script-gupo_6.c advapi32.lib
+pipeline_multi.exe
