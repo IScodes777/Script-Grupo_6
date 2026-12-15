@@ -1,16 +1,36 @@
-#define _POSIX_C_SOURCE 199309L
+#if defined(_WIN32) || defined(_WIN64)
+    #define OS_WINDOWS 1
+    #ifndef _WIN32_WINNT
+        #define _WIN32_WINNT 0x0601
+    #endif
+    #include <windows.h>
+#else
+    #define OS_WINDOWS 0
+    #define _POSIX_C_SOURCE 199309L
+    #include <time.h>
+    #include <sys/utsname.h>
+#endif
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
 #include <math.h>
-#include <time.h>
-#include <sys/utsname.h>
 
 static double agora_seg(void) {
+#if OS_WINDOWS
+    static LARGE_INTEGER freq = {0};
+    LARGE_INTEGER counter;
+    if (freq.QuadPart == 0) {
+        QueryPerformanceFrequency(&freq);
+    }
+    QueryPerformanceCounter(&counter);
+    return (double)counter.QuadPart / (double)freq.QuadPart;
+#else
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
+#endif
 }
 
 /* Garante que virgulas, quebras de linha e separadores nao quebrem o CSV */
@@ -43,11 +63,77 @@ static void limpar_nome_arquivo(char *s) {
     }
 }
 
-/* Procura o modelo da CPU e a frequencia em GHz no Linux */
+static void detectar_sistema_e_host(char *hostname, size_t tam_host,
+                                   char *kernel_info, size_t tam_kern) {
+    snprintf(hostname, tam_host, "maquina_local");
+    snprintf(kernel_info, tam_kern, "SO_Desconhecido");
+
+#if OS_WINDOWS
+    DWORD tam_buf = (DWORD)tam_host;
+    if (GetComputerNameExA(ComputerNameDnsHostname, hostname, &tam_buf) && hostname[0] != '\0') {
+        limpar_texto_csv(hostname);
+    } else {
+        const char *env_host = getenv("COMPUTERNAME");
+        if (env_host && env_host[0] != '\0') {
+            snprintf(hostname, tam_host, "%s", env_host);
+            limpar_texto_csv(hostname);
+        }
+    }
+
+    SYSTEM_INFO si;
+    GetNativeSystemInfo(&si);
+    const char *arq = (si.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_AMD64) ? "x64" :
+                      (si.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_ARM64) ? "ARM64" : "x86";
+    snprintf(kernel_info, tam_kern, "Windows_%s", arq);
+    limpar_texto_csv(kernel_info);
+#else
+    struct utsname info_sis;
+    if (uname(&info_sis) == 0) {
+        snprintf(hostname, tam_host, "%s", info_sis.nodename);
+        limpar_texto_csv(hostname);
+        snprintf(kernel_info, tam_kern, "%s %s", info_sis.sysname, info_sis.release);
+        limpar_texto_csv(kernel_info);
+    }
+#endif
+}
+
+/* Procura o modelo da CPU e a frequencia em GHz no Linux ou Windows */
 static double detectar_hardware(char *cpu_modelo, size_t tam_modelo) {
     snprintf(cpu_modelo, tam_modelo, "CPU_Desconhecida");
     double freq_ghz = 0.0;
 
+#if OS_WINDOWS
+    HKEY hKey;
+    if (RegOpenKeyExA(HKEY_LOCAL_MACHINE,
+                      "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0",
+                      0, KEY_READ, &hKey) == ERROR_SUCCESS) {
+        char nome_buf[256];
+        DWORD tam_nome = sizeof(nome_buf);
+        DWORD tipo = 0;
+        if (RegQueryValueExA(hKey, "ProcessorNameString", NULL, &tipo,
+                             (LPBYTE)nome_buf, &tam_nome) == ERROR_SUCCESS && nome_buf[0] != '\0') {
+            nome_buf[sizeof(nome_buf) - 1] = '\0';
+            snprintf(cpu_modelo, tam_modelo, "%s", nome_buf);
+            limpar_texto_csv(cpu_modelo);
+        }
+
+        DWORD mhz = 0;
+        DWORD tam_mhz = sizeof(mhz);
+        if (RegQueryValueExA(hKey, "~MHz", NULL, &tipo,
+                             (LPBYTE)&mhz, &tam_mhz) == ERROR_SUCCESS && mhz > 0) {
+            freq_ghz = (double)mhz / 1000.0;
+        }
+        RegCloseKey(hKey);
+    }
+
+    if (strcmp(cpu_modelo, "CPU_Desconhecida") == 0) {
+        const char *env_cpu = getenv("PROCESSOR_IDENTIFIER");
+        if (env_cpu && env_cpu[0] != '\0') {
+            snprintf(cpu_modelo, tam_modelo, "%s", env_cpu);
+            limpar_texto_csv(cpu_modelo);
+        }
+    }
+#else
     FILE *f_max = fopen("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq", "r");
     if (f_max) {
         long khz = 0;
@@ -84,6 +170,7 @@ static double detectar_hardware(char *cpu_modelo, size_t tam_modelo) {
         }
         fclose(fp);
     }
+#endif
 
     if (freq_ghz <= 0.1) {
         freq_ghz = 3.00;
@@ -111,10 +198,10 @@ static void baralhar(int *v, size_t n, unsigned int seed) {
 static volatile uint64_t sink = 0;
 
 /*
- * modo 0: ordenado, sem cadeia de dependencia forte no acumulador
- * modo 1: embaralhado, sem cadeia de dependencia forte no acumulador
- * modo 2: ordenado, com cadeia de dependencia aritmetica entre iteracoes
- * modo 3: embaralhado, com cadeia de dependencia aritmetica entre iteracoes
+- modo 0: ordenado, sem cadeia de dependencia forte no acumulador
+- modo 1: embaralhado, sem cadeia de dependencia forte no acumulador
+- modo 2: ordenado, com cadeia de dependencia aritmetica entre iteracoes
+- modo 3: embaralhado, com cadeia de dependencia aritmetica entre iteracoes
  */
 static double executar_medicao(const int *dados, size_t n, int limiar, int modo) {
     uint64_t soma = 0;
@@ -166,17 +253,11 @@ static void calc_media_dp(const double *vals, int n, double *media, double *dp) 
 }
 
 int main(int argc, char **argv) {
-    struct utsname info_sis;
-    char hostname[128] = "maquina_local";
-    char kernel_info[192] = "Linux";
+    char hostname[128];
+    char kernel_info[192];
     char cpu_modelo[256];
 
-    if (uname(&info_sis) == 0) {
-        snprintf(hostname, sizeof(hostname), "%s", info_sis.nodename);
-        snprintf(kernel_info, sizeof(kernel_info), "%s %s", info_sis.sysname, info_sis.release);
-        limpar_texto_csv(kernel_info);
-    }
-
+    detectar_sistema_e_host(hostname, sizeof(hostname), kernel_info, sizeof(kernel_info));
     double freq_ghz = detectar_hardware(cpu_modelo, sizeof(cpu_modelo));
 
     char id_maquina[128];
@@ -187,11 +268,11 @@ int main(int argc, char **argv) {
         double freq_arg = atof(argv[2]);
         if (freq_arg > 0.0) freq_ghz = freq_arg;
     }
-    size_t n = (argc >= 4) ? (size_t)atoll(argv[3]) : 1000000ULL;
+    size_t n = (argc >= 4) ? (size_t)strtoull(argv[3], NULL, 10) : 1000000ULL;
     if (n == 0) n = 1000000ULL;
 
     int reps = (argc >= 5) ? atoi(argv[4]) : 15;
-    if (reps < 10) reps = 10; /* Garante minimo exigido pelo trabalho */
+    if (reps < 10) reps = 10;
     if (reps > 100) reps = 100;
 
     double freq_hz = freq_ghz * 1e9;
@@ -203,6 +284,7 @@ int main(int argc, char **argv) {
 
     printf("=== EXPERIMENTO PIPELINE & PREVISAO DE DESVIOS ===\n");
     printf("Maquina     : %s\n", id_maquina);
+    printf("Sistema     : %s\n", kernel_info);
     printf("CPU         : %s\n", cpu_modelo);
     printf("Clock usado : %.3f GHz\n", freq_ghz);
     printf("Elementos   : %zu | Repeticoes: %d\n\n", n, reps);
@@ -229,7 +311,6 @@ int main(int argc, char **argv) {
     memcpy(emb, base, n * sizeof(int));
     baralhar(emb, n, 12345u);
 
-    /* 6 patamares de limiar (0% a 100% de elementos com valor < limiar) */
     int limiares[6] = {0, 100, 250, 500, 750, 1000};
     const char *nomes_modo[4] = {
         "ordenado_sem_dep",
