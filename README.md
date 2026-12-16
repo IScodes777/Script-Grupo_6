@@ -5,8 +5,8 @@ Script experimental em linguagem C desenvolvido para investigar o impacto da ord
 ## Contexto Acadêmico
 
 * **Disciplina:** Arquitetura de Computadores (`2º ADS` — IFPI Campus Paulistana)
-* **Tema:** `6. Pipeline, desvios e previsão`[cite: 1]
-* **Grupo:** G6[cite: 1]
+* **Tema:** `6. Pipeline, desvios e previsão`
+* **Grupo:** G6
 
 ---
 
