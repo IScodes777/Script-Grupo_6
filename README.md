@@ -32,3 +32,6 @@ Para sistemas Windows dentro dos VS code, ultilize:
 
 cl /O2 /W3 Script-gupo_6.c advapi32.lib
 pipeline_multi.exe
+```
+## Contribuição Individual e Uso de IA
+A divisão de atividades entre os integrantes do Grupo G6 encontram-se registradas em [CONTRIBUICAO.md](CONTRIBUICAO.md).
