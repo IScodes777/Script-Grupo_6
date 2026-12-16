@@ -34,4 +34,4 @@ cl /O2 /W3 Script-gupo_6.c advapi32.lib
 pipeline_multi.exe
 ```
 ## Contribuição Individual e Uso de IA
-A divisão de atividades entre os integrantes do Grupo G6 encontram-se registradas em [/Contribuições/Declaração-Contribuição_G6.md](Declaração-Contribuição_G6.md).
+A divisão de atividades entre os integrantes do Grupo G6 encontram-se registradas em [Declaração-Contribuição_G6.md](/Contribuições/Declaração-Contribuição_G6.md).
