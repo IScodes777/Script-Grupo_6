@@ -4,9 +4,7 @@
 * **Curso:** Tecnologia em Análise e Desenvolvimento de Sistemas (ADS)
 * **Disciplinas:** Arquitetura de Computadores e Sistemas Operacionais
 * **Professor:** Sebastião Sales Rodrigues Macedo
-* **Título do Artigo:** Análise Empírica da Penalidade de Previsão de Desvios e Dependência de Instruções no Pipeline de Arquiteturas Modernas
-* **Repositório:** https://github.com/IScodes777/Script-Grupo_6
-
+  
 ## Divisão de Atividades por Integrante
 
 | Integrante | Responsabilidades e Contribuições |
